@@ -13,6 +13,41 @@ NadirEngine.define('tests', function (E) {
   function cases() {
     return [
       {
+        name: 'v5.7 · Constant and variable sums retain small terms after cancellation', run() {
+          const ir = new E.IR();
+          const data = [1e16, 1, -1e16, 0.25];
+          const k = ir.sum(data.map(v => ir.k(v)));
+          const root = ir.sum(data.map((v, i) => ir.variable(i)));
+          const t = ir.evaluate(data);
+          return t[k] === 1.25 && t[root] === 1.25 || `Got ${t[k]} and ${t[root]}`;
+        }
+      },
+      {
+        name: 'v5.7 · Preserve large fractional decisions and objective', run() {
+          const r = E.solve(M({ sense: 'max', expr: 'x' }, [V('x', { upper: '1000000000.25' })], []), {});
+          return r.status === 'optimal' && r.values[0] === 1000000000.25 && r.objective === r.values[0] || fmt(r);
+        }
+      },
+      {
+        name: 'v5.7 · A large bounded nonlinear goal is not unbounded', run() {
+          const r = E.solve(M({ sense: 'min', expr: '200000000000000 + x^2' }, [V('x', { upper: '1' })], []), {});
+          return ['feasible', 'optimal'].includes(r.status) && Number.isFinite(r.objective) && r.audit.decisions === 1 || fmt(r);
+        }
+      },
+      {
+        name: 'v5.7 · Reject nonfinite, out-of-bounds and rule-breaking solver candidates', run() {
+          const solve = E.solveLP;
+          try {
+            for (const x of [NaN, Infinity, -2, 9]) {
+              E.solveLP = () => ({ status: 'optimal', iterations: 1, x: [x], obj: x });
+              const r = E.solve(M({ sense: 'max', expr: 'x' }, [V('x', { lower: '0' })], [R('x <= 4')]), {});
+              if (r.status !== 'error' || !r.message.includes('Solution check')) return fmt(r);
+            }
+            return true;
+          } finally { E.solveLP = solve; }
+        }
+      },
+      {
         name: '1 · LP with shadow prices', run() {
           const m = M({ sense: 'max', expr: '3x + 5y' }, [V('x'), V('y')], [R('x <= 4'), R('2y <= 12'), R('3x + 2y <= 18')]);
           const r = E.solve(m, {});

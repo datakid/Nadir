@@ -142,16 +142,22 @@ NadirEngine.define('ir', function (E) {
     }
 
     sum(ids) {
-      let kc = 0;
+      let kc = 0, lost = 0;
+      const add = v => {
+        const t = kc + v;
+        lost += Math.abs(kc) >= Math.abs(v) ? (kc - t) + v : (v - t) + kc;
+        kc = t;
+      };
       const rest = [];
       for (const id of ids) {
-        if (this.isK(id)) kc += this.val[id];
+        if (this.isK(id)) add(this.val[id]);
         else if (this.op[id] === OP.SUM) {
           for (const x of this.lists[this.c[id]]) {
-            if (this.isK(x)) kc += this.val[x]; else rest.push(x);
+            if (this.isK(x)) add(this.val[x]); else rest.push(x);
           }
         } else rest.push(id);
       }
+      kc += lost;
       if (kc !== 0) rest.push(this.k(kc));
       if (rest.length === 0) return this.k(0);
       if (rest.length === 1) return rest[0];
@@ -182,7 +188,18 @@ NadirEngine.define('ir', function (E) {
           case OP.MUL: r = T[a[i]] * T[b[i]]; break;
           case OP.DIV: r = T[a[i]] / T[b[i]]; break;
           case OP.NEG: r = -T[a[i]]; break;
-          case OP.SUM: { const L = lists[c[i]]; r = 0; for (let k = 0; k < L.length; k++) r += T[L[k]]; break; }
+          case OP.SUM: {
+            const L = lists[c[i]];
+            let lost = 0;
+            r = 0;
+            for (let k = 0; k < L.length; k++) {
+              const v = T[L[k]], t = r + v;
+              lost += Math.abs(r) >= Math.abs(v) ? (r - t) + v : (v - t) + r;
+              r = t;
+            }
+            r += lost;
+            break;
+          }
           case OP.IF: r = T[c[i]] !== 0 ? T[a[i]] : T[b[i]]; break;
           default:
             r = UNARY[o] ? UNARY[o](T[a[i]]) : binaryValue(o, T[a[i]], T[b[i]]);
@@ -247,14 +264,24 @@ NadirEngine.define('ir', function (E) {
         }
         if (o === OP.SUM) {
           const m = new Map();
-          let cc = 0;
+          let cc = 0, lost = 0;
+          const errors = new Map();
           for (const x of self.lists[c[id]]) {
             const L = get(x);
             if (!L) return null;
-            addInto(m, L, 1);
-            cc += L.c;
+            for (const [j, v] of L.m) {
+              const a = m.get(j) ?? 0, t = a + v;
+              const e = Math.abs(a) >= Math.abs(v) ? (a - t) + v : (v - t) + a;
+              if (e) errors.set(j, (errors.get(j) || 0) + e);
+              m.set(j, t);
+            }
+            const t = cc + L.c;
+            lost += Math.abs(cc) >= Math.abs(L.c) ? (cc - t) + L.c : (L.c - t) + cc;
+            cc = t;
           }
-          return { m, c: cc };
+          for (const [j, e] of errors) m.set(j, m.get(j) + e);
+          for (const [j, v] of m) if (v === 0) m.delete(j);
+          return { m, c: cc + lost };
         }
         if (o === OP.NEG) { const L = get(a[id]); return L ? scale(L, -1) : null; }
         if (o === OP.MUL) {

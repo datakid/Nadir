@@ -8,7 +8,7 @@ const out = resolve(root, process.argv[2] || 'dist/nadir.html');
 
 const window = {};
 const context = vm.createContext({ window, location: { protocol: 'node:' }, fetch: undefined });
-vm.runInContext(await readFile(resolve(root, 'js/app/build.js'), 'utf8'), context);
+vm.runInContext(await readFile(resolve(root, 'js/ui/build.js'), 'utf8'), context);
 const { inline } = window.Nadir.Build;
 
 const html = await readFile(resolve(root, 'index.html'), 'utf8');

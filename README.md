@@ -4,6 +4,17 @@ Nadir means the lowest point, which is what an optimizer looks for. It is a vani
 
 Core loop: **type → live check → ⌘↵ → answer.**
 
+## v5.7 — numerical reliability
+
+Based on [datakid/Nadir-solver](https://github.com/datakid/Nadir-solver) at `0ff59c2d32d2bdc407f367a19fa6dbaad6f328ea`. Open `index.html` over local HTTP or HTTPS. No public deployment configured. Models, library and settings retain the original origin-scoped localStorage keys. Use export/import to move between origins. UI modules are in `js/ui/`.
+
+- Compensated sums for constant folding, evaluation and linear extraction. Preserve fractional decisions and round-trip numeric strings.
+- Re-evaluate candidates against the original model before returning success. Check finite values, bounds, integrality, enabled rows and optimal targets. Linear rows use a floating-point scale allowance with a 1e-6 floor; nonlinear rows retain the original relative tolerance. Feasibility checks do not prove global optimality.
+- Large finite nonlinear goals no longer imply unboundedness. Incomplete parallel branches cannot certify optimality. Avoid rerunning completed integer solves; preserve valid incumbents if parallel work fails.
+- Refined type, contrast, focus, card spacing and mobile welcome layout. No new backgrounds, dependencies or services.
+- Run `checks.html` or `index.html?test`: **60/60 passed** in Chromium preview. The upstream checkout actually registered 52 engine checks, plus three app checks. This version adds four engine regressions and one worker-tree check. `engine-check.html` runs the engine subset. `t52c.html` checks the large sparse LP; `t53.html` compares sweep results and cancellation. The preview sweep used a pool size of one.
+- Remaining validation: installed/offline operation on real Safari, isolated multi-core stress tests and standalone build verification. Nonlinear search remains approximate.
+
 ## v5.6 — final release: general symmetry detection
 - **Automorphism detection** (`mip.js` `autRows`), used for models without an orbitope structure (n ≤ 2,000, nnz ≤ 8,000, capped work budget):
   - Colour refinement (1-WL) runs on the variable–constraint graph. Colours take cost, bounds, integrality, row sense/RHS and coefficients into account.
@@ -89,7 +100,7 @@ The UI covers guided setup, plain-English explanations, sensitivity analysis, of
 - Tests: **45 engine cases**. New: presolve vs the dense tableau on 60 LPs (objective, feasibility and dual length); hypersparse FTRAN/BTRAN residuals over 120 updates; clique and flow cuts firing and reliability B&B agreeing with classic B&B on 25 fixed-charge models.
 
 ## v5.1 — installing on Safari
-- **Add-to-Home-Screen guide** (`js/app/pwa.js`, `css/install.css`). iOS Safari has no install prompt, so *Install* now opens a sheet written for the browser you're on:
+- **Add-to-Home-Screen guide** (`js/ui/pwa.js`, `css/install.css`). iOS Safari has no install prompt, so *Install* now opens a sheet written for the browser you're on:
   - **iPhone Safari**: Share → Add to Home Screen → Add, with an animated arrow pointing at the Share button in the bottom toolbar.
   - **iPad Safari**: the same steps, with the arrow at the top right.
   - **Chrome / Edge on iOS 16.4+**: Share in the address bar.
@@ -116,7 +127,7 @@ The UI covers guided setup, plain-English explanations, sensitivity analysis, of
 - New template **Keep away from hazards** (a maximin depot placement, solved as a MIP with 4 switches).
 
 ### Smoothness
-- New `css/motion.css` + `js/app/motion.js`. Drawer, dialogs, popovers and toasts now animate *out* as well as in, with emphasised easing. Deleted rows collapse smoothly, and reordered rows glide to their new place using FLIP (Web Animations). Buttons get a soft press ink and spring-back. Switches stretch while pressed. The first result reveal staggers the story lines and table rows, grows the range bars, and gives the hero number a rise and glow. Later re-solves just cross-fade, so nothing flickers. `<details>` sections open with a slide. All of this is disabled for reduced-motion users.
+- New `css/motion.css` + `js/ui/motion.js`. Drawer, dialogs, popovers and toasts now animate *out* as well as in, with emphasised easing. Deleted rows collapse smoothly, and reordered rows glide to their new place using FLIP (Web Animations). Buttons get a soft press ink and spring-back. Switches stretch while pressed. The first result reveal staggers the story lines and table rows, grows the range bars, and gives the hero number a rise and glow. Later re-solves just cross-fade, so nothing flickers. `<details>` sections open with a slide. All of this is disabled for reduced-motion users.
 
 ### Tests
 Engine suite: **42 cases** (`engine-check.html`). New: big-M classification, big-M exactness vs brute force on 30 random non-convex MIPs, Forrest–Tomlin residuals over 300 swaps, dual-simplex re-optimisation vs the dense tableau, cover cuts plus MIP sensitivity, ranging on rewritten models, and a 6,000×6,000 sparse LP. All 13 templates solve Optimal.
@@ -141,7 +152,7 @@ Engine suite: **42 cases** (`engine-check.html`). New: big-M classification, big
 - Tests: engine **35/35** (8 new v4 cases: median via abs, minimax and L1 fit, `pos` penalties in goal and rules, abs with integers via B&B, non-convex fallback and the toggle, diagnose, unbounded and export on rewritten models, new functions, warm start). All 12 templates solve Optimal.
 
 ## What's new in v3 — built for newcomers
-- **Guided setup** (`js/app/wizard.js` + pure `js/engine/guide.js`). Pick a situation (*Make the most profit · Split a budget · Pick the best set · Cheapest mix · Who does what · Ship at lowest cost*) and fill in a small table. Nadir writes the goal, decisions, limits and numbers for you, checks your inputs live ("Labour hours used per Desks is empty"), then solves. Each recipe opens with a worked example you can clear. You can reach it from the welcome panel, the header button, the Goal card tip, the palette, the Help menu, or `?wizard[=produce|budget|pick|blend|assign|ship]`.
+- **Guided setup** (`js/ui/wizard.js` + pure `js/engine/guide.js`). Pick a situation (*Make the most profit · Split a budget · Pick the best set · Cheapest mix · Who does what · Ship at lowest cost*) and fill in a small table. Nadir writes the goal, decisions, limits and numbers for you, checks your inputs live ("Labour hours used per Desks is empty"), then solves. Each recipe opens with a worked example you can clear. You can reach it from the welcome panel, the header button, the Goal card tip, the palette, the Help menu, or `?wizard[=produce|budget|pick|blend|assign|ship]`.
 - **Click-to-build formulas**: when you focus the goal or a limit, a bar appears under it with your decisions, numbers, ≤ / ≥ / =, + − × ÷ and "total of…". It adds `*` and spacing for you, so you don't need to know the syntax.
 - **One-click error fixes**: errors are written in plain English and come with buttons, for example "Use *ovenHours*", "Add *ovenHour* as a number / as a decision", and "≤ at most / ≥ at least / = exactly" when a limit has no comparison.
 - **Plain-language labels**: Goal · **Decisions** · **Limits** · **Numbers**. Statuses read *Best answer / Good answer / No answer fits / No ceiling* (the technical term is in the tooltip). Columns read *Used / Allowed / Spare*. "slack/binding" became "*N to spare* / *at the limit* / *used up*". Shadow prices and the rest sit under "Expert details".
@@ -156,8 +167,8 @@ Engine suite: **42 cases** (`engine-check.html`). New: big-M classification, big
 ## What's new in v2
 - **Plain-English layer** (`js/engine/explain.js`, pure, runs in the worker too). The goal and every rule are read back as a sentence, for example "The total of wood × make must be at most woodStock". Labels are used where they exist (`make[Desks]`). You can turn this off in Settings → Behaviour or from the palette.
 - **"In plain words" result story**: the best plan, the goal compared with your starting values, which rules are holding you back, and the single biggest lever (the largest shadow price, Simplex only). There are also notes that explain the engine choice.
-- **Guided tour** (`js/app/tour.js`): 7 steps with a spotlight. Use ←/→/Enter/Esc. If the model is empty it loads the Bakery starter first. Open it from Help, the palette, Settings, the welcome panel, or `?tour`.
-- **Language guide** (`js/app/help.js`): Basics, a searchable function reference with click-to-copy examples, and Reading results (Optimal, Binding, Slack, Shadow price…). Open it with `?guide` or `?guide=functions`.
+- **Guided tour** (`js/ui/tour.js`): 7 steps with a spotlight. Use ←/→/Enter/Esc. If the model is empty it loads the Bakery starter first. Open it from Help, the palette, Settings, the welcome panel, or `?tour`.
+- **Language guide** (`js/ui/help.js`): Basics, a searchable function reference with click-to-copy examples, and Reading results (Optimal, Binding, Slack, Shadow price…). Open it with `?guide` or `?guide=functions`.
 - **Welcome and readiness panels**: an animated valley illustration, 3 numbered steps and template cards with icons. Once you start typing, a live checklist ("Ready to solve" / "Almost there") appears, with a one-click action for each missing piece and the engine Nadir will pick.
 - **Friendlier cards**: numbered step badges (these fill in once each step is done) and subtitles. Kind labels are `1.5 / 1, 2 / Y/N`, with column headers on Decide. The Rules card shows suggestion chips when it is empty.
 - **New templates**: Bakery (a scalar starter) and Ad budget (NLP with diminishing returns). All 10 are checked to solve Optimal in the test suite.
@@ -185,7 +196,7 @@ Engine suite: **42 cases** (`engine-check.html`). New: big-M classification, big
 - **Diagnose**: for infeasible LPs it deletion-filters down to an irreducible conflicting set of rules. Nonlinear models get a least-violation report.
 - All solves run in a **Web Worker** built from the same engine source through a Blob URL. Progress messages are throttled to 50 ms. Stop terminates the worker and starts a fresh one.
 
-### UI (`js/app/*`)
+### UI (`js/ui/*`)
 - Syntax-highlighted mono inputs with a mirror layer, a wavy error underline and autocomplete for variables, parameters and functions.
 - Live status pills on every rule (`slack 42` / `binding` / `off by 3.5` / `1 of 3 off`) and the live goal value.
 - Card footers give summaries such as "3 rules · all satisfied at current values".
@@ -241,7 +252,7 @@ js/engine/            pure, no DOM, shared by main thread and worker
   solve.js            engine choice, target mode, diagnose, live check, CPLEX export, sweep, worker entry
   text.js             Text view ⇄ model
   tests.js            test suite
-js/app/               util, store (state, undo, persistence), worker-host, overlays, field (highlight and autocomplete),
+js/ui/               util, store (state, undo, persistence), worker-host, overlays, field (highlight and autocomplete),
                       list (keyed rows, sortable), live, cards-model, cards-rules, results, solve, templates, io, drawer, main
 ```
 Where it departs from the spec, and why: the spec asks for a single `.html` file. This project uses the same section order split across files, which is easier to maintain and still works offline from `file://`. The worker is still built from the engine source at runtime (`NadirEngine.source()`), so there is one source of truth.
@@ -256,7 +267,7 @@ The JSON matches the spec (§6): `{format:"nadir", version:1, id, name, notes, g
 - **Cutting planes**: up to 4 rounds of Gomory mixed-integer cuts at the root, with efficacy ranking and filtering for numerical safety. These are followed by a round-and-fix heuristic.
 - **Branch & bound v2**: node bound propagation, warm-started child LPs, depth-first search until an incumbent is found, then best-bound. The classic v1 B&B is kept (Dense LP method).
 - **Sensitivity ranging**: allowable increase and decrease for every rule's right-hand side (the range where the shadow price holds) and every goal weight (the range where the plan stays optimal). You can see them under Results → Advanced → Sensitivity. They are also included in the CSV (Excel `1E+30` convention for infinite values), Copy for Excel and Markdown. The "Biggest lever" sentence now says how far the lever holds. Very large models skip ranging and say so.
-- **Single file**: Export → "Nadir as one file" (or the palette) downloads `nadir.html` with every CSS and JS file inlined. The worker still builds from the same source. `node tools/build.mjs [out]` produces the same file (default `dist/nadir.html`) using the same inliner (`js/app/build.js`).
+- **Single file**: Export → "Nadir as one file" (or the palette) downloads `nadir.html` with every CSS and JS file inlined. The worker still builds from the same source. `node tools/build.mjs [out]` produces the same file (default `dist/nadir.html`) using the same inliner (`js/ui/build.js`).
 - **Installable offline app**: `sw.js` precaches every file (versioned cache, network-first for pages, cache-first for assets). Also added: `manifest.webmanifest` (with shortcuts), SVG icons, an "offline ready" toast, an update prompt that doesn't reload in the middle of editing, and a Settings → Offline & install panel (Install, Check for update, Download as one file). The service worker only runs on https or localhost; the single-file build and `file://` pages don't use it.
 - New settings: LP method, Presolve, Cutting planes, Sensitivity ranging.
 - Tests: 25/25 (new: LU residuals, revised vs dense on 60 random LPs, 3,000×3,000 sparse LP with a strong-duality check, textbook ranging for max and min, MIP v2 vs classic on 40 random models).

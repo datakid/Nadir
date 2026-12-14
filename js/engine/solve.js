@@ -158,10 +158,10 @@ NadirEngine.define('solve', function (E) {
     };
   }
 
-  function rowReport(C, x, rowsIdx, duals, rng) {
+  function rowReport(C, x, rowsIdx, duals, rng, linear = false) {
     const T = C.ir.evaluate(x);
     const out = [];
-    const tolOf = (a, b) => 1e-7 * Math.max(1, Math.abs(a), Math.abs(b));
+    const tolOf = (a, b) => (linear ? 8 * Number.EPSILON : 1e-7) * Math.max(1, Math.abs(a), Math.abs(b));
     rowsIdx.forEach((ri, k) => {
       const r = C.rows[ri];
       const lhs = T[r.lhs], rhs = T[r.rhs];
@@ -170,7 +170,7 @@ NadirEngine.define('solve', function (E) {
       else if (r.op === '>=') slack = lhs - rhs;
       else slack = -Math.abs(lhs - rhs);
       const tol = tolOf(lhs, rhs) * 10;
-      const ok = slack >= -Math.max(tol, 1e-6);
+      const ok = Number.isFinite(lhs) && Number.isFinite(rhs) && Number.isFinite(slack) && slack >= -Math.max(tol, 1e-6);
       out.push({
         row: ri, id: r.cid, elem: r.elem, label: E.rowName(r, C.ruleInfo[r.cid]), op: r.op,
         lhs: clean(lhs), rhs: clean(rhs), slack: clean(r.op === '=' ? Math.abs(lhs - rhs) : slack),
@@ -184,9 +184,8 @@ NadirEngine.define('solve', function (E) {
 
   function clean(v) {
     if (!Number.isFinite(v)) return v;
-    if (Math.abs(v) < 1e-11) return 0;
     const r = Math.round(v);
-    if (Math.abs(v - r) < 1e-9 * Math.max(1, Math.abs(v))) return r;
+    if (r !== 0 && Math.abs(v - r) < 1e-10) return r;
     return v;
   }
 
@@ -376,10 +375,24 @@ NadirEngine.define('solve', function (E) {
       if (extra && extra.reduced) extra.reduced = head(extra.reduced, C.n);
       if (extra && extra.ranging && !extra.ranging.skipped && extra.ranging.cols) extra.ranging.cols = extra.ranging.cols.slice(0, C.n);
       const rg = extra && extra.ranging && !extra.ranging.skipped ? extra.ranging : null;
-      const rep = x ? rowReport(C, x, A.rowsIdx, extra && extra.duals, rg ? rg.rows : null) : { rows: [], goal: NaN };
-      const values = x ? Array.from(x, clean) : null;
+      const values = x ? Array.from(x, (v, j) => C.integer[j] && Math.abs(v - Math.round(v)) <= 1e-7 ? Math.round(v) : v) : null;
+      const rep = values ? rowReport(C, values, A.rowsIdx, extra && extra.duals, rg ? rg.rows : null, engine === 'simplex' || engine === 'bb') : { rows: [], goal: NaN };
+      let audit = null;
+      if (status === 'optimal' || status === 'feasible') {
+        const fail = reason => done({ status: 'error', engine, message: `Solution check failed: ${reason}. Check scaling and bounds, then solve again.` });
+        if (!values || values.length !== C.n || (C.goalRoot >= 0 && !Number.isFinite(rep.goal))) return fail('invalid objective or missing values');
+        for (let j = 0; j < C.n; j++) {
+          const v = values[j], tol = 1e-7 + 16 * Number.EPSILON * Math.abs(v);
+          if (!Number.isFinite(v) || v < C.lower[j] - tol || v > C.upper[j] + tol) return fail(`decision ${j + 1} is outside its bounds`);
+          if (C.integer[j] && !Number.isInteger(v)) return fail(`decision ${j + 1} is not integral`);
+        }
+        const bad = rep.rows.findIndex(row => !row.ok);
+        if (bad !== -1) return fail(`limit ${bad + 1} is not satisfied`);
+        if (C.sense === 'target' && status === 'optimal' && Math.abs(rep.goal - C.target) > 1e-6 * Math.max(1, Math.abs(C.target))) return fail('target missed');
+        audit = { decisions: values.length, limits: rep.rows.length };
+      }
       return done(Object.assign({
-        status, engine, engineLabel: ENGINE_LABEL[engine], objective: x ? clean(rep.goal) : null,
+        status, engine, audit, engineLabel: ENGINE_LABEL[engine], objective: x ? rep.goal : null,
         values, constraints: rep.rows, reducedCosts: extra && extra.reduced ? Array.from(extra.reduced, clean) : null,
         costRanges: rg ? rg.cols.map((c) => (c.fixed ? { inc: null, dec: null, fixed: true } : { inc: clean(c.inc), dec: clean(c.dec) })) : null,
         rangingFixedInt: rg && rg.fixedInt ? true : undefined,
@@ -420,6 +433,7 @@ NadirEngine.define('solve', function (E) {
       }
       if (r.status === 'unbounded') return pack('unbounded', null, { iterations: iters, more: Object.assign({ growing: growingLP(C, A, Date.now() + 2000) }, metric) });
       if (r.status === 'limit' || r.status === 'stopped') return pack('stopped', null, { iterations: iters, more: Object.assign({ message: 'Hit the time or node limit before finding a solution' }, metric) });
+      if (r.status !== 'infeasible') return done({ status: 'error', engine, message: 'The solver could not determine feasibility. Check the scale of the coefficients.' });
       let diagnosis = null;
       if (engine === 'bb') {
         const relaxed = E.solveLP(LP, { deadline: Date.now() + 3000 });
@@ -444,7 +458,7 @@ NadirEngine.define('solve', function (E) {
       const de = E.evolve(P, C.init, isInt, { seed: settings.seed, patience: settings.patience, deadline: deBudget, extra: warm ? [warm] : null }, report);
       best = de.best;
       more = { generations: de.gens, population: de.popSize };
-      if (!A.nonsmooth || true) {
+      if (!A.nonsmooth) {
         const lo = Float64Array.from(P.lower), hi = Float64Array.from(P.upper);
         let anyReal = false;
         for (let j = 0; j < C.n; j++) {
@@ -465,11 +479,8 @@ NadirEngine.define('solve', function (E) {
     }
     const feasible = best.v <= P.feasTol * 10;
     const goalVal = C.ir.evaluate(best.x)[C.goalRoot >= 0 ? C.goalRoot : 0];
-    if (feasible && C.sense !== 'target' && Math.abs(goalVal) > 1e14) {
-      const growing = [];
-      for (let j = 0; j < C.n && growing.length < 50; j++) if (Math.abs(best.x[j]) > 1e6) growing.push(j);
-      return pack('unbounded', null, { iterations: R.iter, more: Object.assign({ growing }, more) });
-    }
+    if (C.goalRoot >= 0 && !Number.isFinite(goalVal)) return done({ status: 'error', engine, message: 'The goal is undefined at the candidate solution. Check its domain and scale.' });
+    if (feasible && C.sense !== 'target' && Math.abs(goalVal) > 1e14) more.largeObjective = true;
     if (!feasible) {
       const diagnosis = diagnoseNL(C, A, best.x);
       const r = pack('infeasible', best.x, { iterations: R.iter, more: Object.assign({ diagnosis, leastViolation: best.v }, more) });
@@ -484,6 +495,7 @@ NadirEngine.define('solve', function (E) {
       else status = 'optimal';
     }
     if (Date.now() > deadline) more.timedOut = true;
+    if (C.sense !== 'target' && (more.largeObjective || more.timedOut)) status = 'feasible';
     if (warm) more.warmStart = true;
     return pack(status, best.x, { iterations: R.iter, more });
   }
